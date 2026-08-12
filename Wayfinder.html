@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wayfinder</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<style>
+  :root{
+    --ink:#1d2430;
+    --ink-dim: rgba(29,36,48,0.6);
+    --ink-faint: rgba(29,36,48,0.4);
+    --stone:#e7e3da;
+    --stone-2:#d9d4c7;
+    --stone-3:#cdc7b8;
+    --line: rgba(29,36,48,0.14);
+    --route:#2e5fa3;
+    --route-dim: rgba(46,95,163,0.12);
+    --waypoint:#b3822c;
+    --waypoint-dim: rgba(179,130,44,0.14);
+    --flag:#a94a3b;
+    --flag-dim: rgba(169,74,59,0.12);
+    --radius: 4px;
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; height:100%; font-family:'Inter',sans-serif; color:var(--ink); -webkit-font-smoothing:antialiased; }
+
+  #app{
+    height:100vh;
+    width:100%;
+    display:flex;
+    flex-direction:column;
+    background:var(--stone);
+  }
+
+  /* ---------------- panel ---------------- */
+  #panel{
+    background:var(--stone);
+    border-bottom:1px solid var(--line);
+    display:flex;
+    flex-direction:column;
+    max-height:46vh;
+    overflow:hidden;
+    z-index:10;
+  }
+
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:16px 16px 10px;
+  }
+  .brand-mark{
+    width:34px; height:34px;
+    border-radius:50%;
+    border:2px solid var(--route);
+    position:relative;
+    flex-shrink:0;
+  }
+  .brand-mark::before{
+    content:'';
+    position:absolute;
+    top:50%; left:50%;
+    width:2px; height:14px;
+    background:var(--route);
+    transform:translate(-50%,-50%);
+  }
+  .brand-mark::after{
+    content:'';
+    position:absolute;
+    top:50%; left:50%;
+    width:14px; height:2px;
+    background:var(--route);
+    transform:translate(-50%,-50%);
+  }
+  .brand-text .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--route);
+    margin:0 0 2px;
+  }
+  .brand-text h1{
+    font-family:'Barlow Condensed', sans-serif;
+    font-weight:700;
+    text-transform:uppercase;
+    font-size:24px;
+    letter-spacing:0.03em;
+    margin:0;
+    line-height:1;
+  }
+
+  .search-row{
+    display:flex;
+    gap:8px;
+    padding:0 16px 12px;
+  }
+  .search-row input{
+    flex:1;
+    min-width:0;
+    background:var(--stone-2);
+    border:1px solid var(--line);
+    color:var(--ink);
+    font-size:14px;
+    padding:10px 12px;
+    border-radius:var(--radius);
+    outline:none;
+  }
+  .search-row input:focus{ border-color:var(--route); background:#fff; }
+  .search-row button{
+    background:var(--route);
+    color:#fff;
+    border:none;
+    font-family:'Inter',sans-serif;
+    font-weight:600;
+    font-size:13px;
+    padding:0 16px;
+    border-radius:var(--radius);
+    cursor:pointer;
+  }
+  .search-row button:hover{ background:#254e88; }
+
+  .tabs{
+    display:flex;
+    padding:0 16px;
+    border-bottom:1px solid var(--line);
+    gap:4px;
+  }
+  .tab{
+    background:none;
+    border:none;
+    font-family:'Barlow Condensed', sans-serif;
+    font-weight:600;
+    text-transform:uppercase;
+    letter-spacing:0.04em;
+    font-size:14px;
+    color:var(--ink-faint);
+    padding:8px 10px 10px;
+    cursor:pointer;
+    border-bottom:2px solid transparent;
+    margin-bottom:-1px;
+  }
+  .tab.active{ color:var(--ink); border-bottom-color:var(--route); }
+  .tab .count{ font-family:'JetBrains Mono', monospace; font-size:11px; color:var(--waypoint); }
+
+  .tab-panels{ flex:1; overflow-y:auto; padding:12px 16px 18px; }
+  .tab-panel{ display:none; }
+  .tab-panel.active{ display:block; }
+
+  .field{ margin-bottom:12px; }
+  .field label{ display:block; font-size:12px; color:var(--ink-dim); margin-bottom:5px; }
+  .input-with-btn{ display:flex; gap:6px; }
+  .input-with-btn input{ flex:1; min-width:0; }
+  input[type=text]{
+    background:var(--stone-2);
+    border:1px solid var(--line);
+    color:var(--ink);
+    font-size:14px;
+    padding:9px 11px;
+    border-radius:var(--radius);
+    outline:none;
+    width:100%;
+  }
+  input[type=text]:focus{ border-color:var(--route); background:#fff; }
+
+  .icon-btn{
+    background:var(--stone-2);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    width:38px;
+    flex-shrink:0;
+    cursor:pointer;
+    font-size:15px;
+  }
+  .icon-btn:hover{ background:var(--stone-3); }
+
+  .btn{
+    width:100%;
+    background:var(--route-dim);
+    border:1px solid var(--route);
+    color:var(--route);
+    font-weight:600;
+    font-size:13.5px;
+    padding:10px;
+    border-radius:var(--radius);
+    cursor:pointer;
+    margin-bottom:8px;
+  }
+  .btn:hover{ background:var(--route); color:#fff; }
+  .btn-secondary{ background:transparent; border-color:var(--line); color:var(--ink-dim); }
+  .btn-secondary:hover{ background:var(--stone-2); color:var(--ink); }
+
+  .status{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color:var(--ink-dim);
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin:8px 0;
+  }
+  .spin{
+    width:13px; height:13px;
+    border-radius:50%;
+    border:2px solid var(--ink-faint);
+    border-top-color:var(--route);
+    flex-shrink:0;
+  }
+  @media (prefers-reduced-motion: no-preference){ .spin{ animation:spin .8s linear infinite; } }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  .error-box{
+    border-left:3px solid var(--flag);
+    background:var(--flag-dim);
+    padding:9px 11px;
+    font-size:12.5px;
+    line-height:1.5;
+    border-radius:0 var(--radius) var(--radius) 0;
+    margin:8px 0;
+  }
+
+  .empty-note{ color:var(--ink-faint); font-size:13px; padding:14px 0; text-align:center; }
+
+  .result-list, .saved-list{ list-style:none; margin:0; padding:0; }
+  .result-row, .saved-row{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    padding:10px 4px;
+    border-bottom:1px solid var(--line);
+    cursor:pointer;
+  }
+  .result-row:hover, .saved-row:hover{ background:var(--stone-2); }
+  .row-main{ flex:1; min-width:0; }
+  .row-title{ font-size:13.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row-sub{ font-size:11.5px; color:var(--ink-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+  .row-actions{ display:flex; gap:4px; flex-shrink:0; }
+  .row-actions button{
+    background:none; border:none; cursor:pointer;
+    font-size:14px; padding:3px 5px; border-radius:var(--radius);
+  }
+  .row-actions button:hover{ background:var(--stone-3); }
+  .save-star{ color:var(--waypoint); }
+  .delete-btn{ color:var(--flag); }
+
+  .route-summary{
+    display:flex;
+    align-items:baseline;
+    gap:14px;
+    border:1px dashed var(--route);
+    background:var(--route-dim);
+    border-radius:var(--radius);
+    padding:12px 14px;
+    margin-bottom:12px;
+  }
+  .route-summary .big{
+    font-family:'Barlow Condensed', sans-serif;
+    font-weight:700;
+    font-size:24px;
+    color:var(--route);
+  }
+  .route-summary .small{ font-family:'JetBrains Mono', monospace; font-size:12px; color:var(--ink-dim); }
+
+  .roadbook{ list-style:none; margin:0; padding:0; }
+  .roadbook li{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    padding:9px 2px;
+    border-bottom:1px solid var(--line);
+  }
+  .step-num{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--route);
+    background:var(--route-dim);
+    border-radius:2px;
+    padding:1px 5px;
+    flex-shrink:0;
+  }
+  .step-text{ flex:1; font-size:13px; }
+  .step-leader{ flex:1; border-bottom:1px dotted var(--line); margin:0 2px 4px; min-width:10px; }
+  .step-dist{ font-family:'JetBrains Mono', monospace; font-size:11.5px; color:var(--ink-dim); flex-shrink:0; }
+
+  /* ---------------- map area ---------------- */
+  #mapWrap{ position:relative; flex:1; min-height:0; }
+  #map{ position:absolute; inset:0; background:var(--stone); }
+
+  .map-controls{
+    position:absolute;
+    top:14px; right:14px;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    z-index:500;
+  }
+  .map-btn{
+    width:38px; height:38px;
+    background:var(--stone);
+    border:1px solid var(--line);
+    border-radius:50%;
+    font-size:16px;
+    cursor:pointer;
+    box-shadow:0 1px 4px rgba(0,0,0,0.18);
+  }
+  .map-btn:hover{ background:#fff; }
+
+  .coords-readout{
+    position:absolute;
+    bottom:10px; right:10px;
+    background:rgba(231,227,218,0.9);
+    border:1px solid var(--line);
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--ink-dim);
+    padding:3px 8px;
+    border-radius:var(--radius);
+    z-index:500;
+    pointer-events:none;
+  }
+
+  /* leaflet popup theming */
+  .leaflet-popup-content{ margin:12px 14px; font-family:'Inter',sans-serif; }
+  .popup-card{ min-width:190px; }
+  .popup-title{ font-size:14px; font-weight:600; margin-bottom:2px; }
+  .popup-address{ font-size:12px; color:var(--ink-dim); margin-bottom:8px; line-height:1.4; }
+  .popup-actions{ display:flex; flex-wrap:wrap; gap:6px; }
+  .popup-actions button{
+    background:var(--stone-2);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    font-size:11.5px;
+    padding:5px 8px;
+    cursor:pointer;
+  }
+  .popup-actions button:hover{ background:var(--stone-3); }
+  .popup-save-form{ display:flex; gap:6px; margin-top:6px; }
+  .popup-save-form input{
+    flex:1; min-width:0; font-size:12.5px; padding:6px 8px;
+    border:1px solid var(--line); border-radius:var(--radius);
+  }
+  .popup-save-form button{
+    background:var(--waypoint); color:#fff; border:none;
+    border-radius:var(--radius); font-size:12px; padding:0 10px; cursor:pointer;
+  }
+
+  /* current-location pulsing dot */
+  .loc-dot{
+    width:12px; height:12px; border-radius:50%;
+    background:var(--route); border:2px solid #fff;
+    box-shadow:0 0 0 1px var(--route);
+    position:relative;
+  }
+  .loc-dot-pulse{
+    position:absolute; top:50%; left:50%;
+    width:12px; height:12px; margin:-6px 0 0 -6px;
+    border-radius:50%; background:var(--route);
+    opacity:0.5;
+  }
+  @media (prefers-reduced-motion: no-preference){
+    .loc-dot-pulse{ animation:pulse 1.8s ease-out infinite; }
+  }
+  @keyframes pulse{
+    0%{ transform:scale(1); opacity:0.5; }
+    100%{ transform:scale(2.6); opacity:0; }
+  }
+
+  /* ---------------- desktop layout ---------------- */
+  @media (min-width:760px){
+    #app{ position:relative; height:100vh; display:block; }
+    #mapWrap{ position:absolute; inset:0; }
+    #panel{
+      position:absolute;
+      top:16px; left:16px;
+      width:360px;
+      max-height:calc(100vh - 32px);
+      border:1px solid var(--line);
+      border-radius:6px;
+      box-shadow:0 6px 24px rgba(0,0,0,0.18);
+      z-index:600;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div id="panel">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">
+        <p class="eyebrow">Field atlas</p>
+        <h1>Wayfinder</h1>
+      </div>
+    </div>
+
+    <form class="search-row" id="searchForm">
+      <input type="text" id="searchInput" placeholder="Search a place or address" autocomplete="off">
+      <button type="submit">Search</button>
+    </form>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="explore">Explore</button>
+      <button class="tab" data-tab="directions">Directions</button>
+      <button class="tab" data-tab="saved">Saved <span class="count" id="savedCount">(0)</span></button>
+    </div>
+
+    <div class="tab-panels">
+
+      <section class="tab-panel active" id="tab-explore">
+        <div class="status" id="exploreStatus" hidden><div class="spin"></div><span>Searching…</span></div>
+        <div class="error-box" id="exploreError" hidden></div>
+        <ul class="result-list" id="searchResults"></ul>
+        <p class="empty-note" id="exploreEmpty">Search for a place, or click anywhere on the map to drop a pin.</p>
+      </section>
+
+      <section class="tab-panel" id="tab-directions">
+        <div class="field">
+          <label for="fromInput">From</label>
+          <div class="input-with-btn">
+            <input type="text" id="fromInput" placeholder="Starting point" autocomplete="off">
+            <button type="button" class="icon-btn" id="useLocationBtn" title="Use my location">📍</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="toInput">To</label>
+          <input type="text" id="toInput" placeholder="Destination" autocomplete="off">
+        </div>
+
+        <button class="btn" id="routeBtn" type="button">Get directions</button>
+        <button class="btn btn-secondary" id="clearRouteBtn" type="button" hidden>Clear route</button>
+
+        <div class="status" id="directionsStatus" hidden><div class="spin"></div><span>Routing…</span></div>
+        <div class="error-box" id="directionsError" hidden></div>
+
+        <div class="route-summary" id="routeSummary" hidden>
+          <div class="big" id="routeDistance"></div>
+          <div class="small" id="routeDuration"></div>
+        </div>
+        <ol class="roadbook" id="routeSteps"></ol>
+      </section>
+
+      <section class="tab-panel" id="tab-saved">
+        <div class="status" id="savedStatus" hidden><div class="spin"></div><span>Loading saved places…</span></div>
+        <div class="error-box" id="savedError" hidden></div>
+        <ul class="saved-list" id="savedList"></ul>
+        <p class="empty-note" id="savedEmpty" hidden>Places you save will show up here.</p>
+      </section>
+
+    </div>
+  </div>
+
+  <div id="mapWrap">
+    <div id="map"></div>
+    <div class="map-controls">
+      <button class="map-btn" id="basemapToggle" title="Toggle map style">🌓</button>
+      <button class="map-btn" id="locateBtn" title="Find my location">🎯</button>
+    </div>
+    <div class="coords-readout" id="coordsReadout">--.-----, --.-----</div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+
+  /* ============================================================
+     DOM refs
+     ============================================================ */
+  const els = {
+    searchForm: document.getElementById('searchForm'),
+    searchInput: document.getElementById('searchInput'),
+    exploreStatus: document.getElementById('exploreStatus'),
+    exploreError: document.getElementById('exploreError'),
+    searchResults: document.getElementById('searchResults'),
+    exploreEmpty: document.getElementById('exploreEmpty'),
+
+    tabs: Array.from(document.querySelectorAll('.tab')),
+    panels: {
+      explore: document.getElementById('tab-explore'),
+      directions: document.getElementById('tab-directions'),
+      saved: document.getElementById('tab-saved'),
+    },
+
+    fromInput: document.getElementById('fromInput'),
+    toInput: document.getElementById('toInput'),
+    useLocationBtn: document.getElementById('useLocationBtn'),
+    routeBtn: document.getElementById('routeBtn'),
+    clearRouteBtn: document.getElementById('clearRouteBtn'),
+    directionsStatus: document.getElementById('directionsStatus'),
+    directionsError: document.getElementById('directionsError'),
+    routeSummary: document.getElementById('routeSummary'),
+    routeDistance: document.getElementById('routeDistance'),
+    routeDuration: document.getElementById('routeDuration'),
+    routeSteps: document.getElementById('routeSteps'),
+
+    savedStatus: document.getElementById('savedStatus'),
+    savedError: document.getElementById('savedError'),
+    savedList: document.getElementById('savedList'),
+    savedEmpty: document.getElementById('savedEmpty'),
+    savedCount: document.getElementById('savedCount'),
+
+    basemapToggle: document.getElementById('basemapToggle'),
+    locateBtn: document.getElementById('locateBtn'),
+    coordsReadout: document.getElementById('coordsReadout'),
+  };
+
+  /* ============================================================
+     State
+     ============================================================ */
+  let map, lightLayer, darkLayer, currentBasemap = 'light';
+  let clickMarker = null;
+  let locationMarker = null;
+  let routeLine = null, routeStartMarker = null, routeEndMarker = null;
+  let fromOverride = null; // {lat,lng} set by "use my location"
+  let savedPlaces = [];
+
+  /* ============================================================
+     Small helpers
+     ============================================================ */
+  function show(el){ el.hidden = false; }
+  function hide(el){ el.hidden = true; }
+
+  function setError(el, msg){ el.textContent = msg; show(el); }
+  function clearError(el){ hide(el); el.textContent = ''; }
+
+  function formatDistance(m){
+    if (m == null) return '';
+    if (m < 1000) return Math.round(m) + ' m';
+    return (m / 1000).toFixed(1) + ' km';
+  }
+
+  function formatDuration(s){
+    if (s == null) return '';
+    const totalMin = Math.round(s / 60);
+    if (totalMin < 60) return totalMin + ' min';
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h + ' h' + (m ? ' ' + m + ' min' : '');
+  }
+
+  function uid(){ return 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  function shortAddress(addr){
+    if (!addr) return '';
+    // addr is Nominatim's display_name; keep it readable but not the whole essay
+    const parts = addr.split(',').map(s => s.trim());
+    return parts.slice(0, 3).join(', ');
+  }
+
+  /* ============================================================
+     Map init
+     ============================================================ */
+  function initMap(){
+    map = L.map('map', { zoomControl: true, attributionControl: true }).setView([57.7089, 11.9746], 12);
+
+    lightLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd', maxZoom: 19, detectRetina: true,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+    });
+    darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd', maxZoom: 19, detectRetina: true,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+    });
+    lightLayer.addTo(map);
+
+    map.on('click', onMapClick);
+    map.on('mousemove', e => {
+      els.coordsReadout.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5);
+    });
+  }
+
+  function setBasemap(name){
+    if (name === currentBasemap) return;
+    if (name === 'dark'){ map.removeLayer(lightLayer); darkLayer.addTo(map); }
+    else { map.removeLayer(darkLayer); lightLayer.addTo(map); }
+    currentBasemap = name;
+  }
+  els.basemapToggle.addEventListener('click', () => setBasemap(currentBasemap === 'light' ? 'dark' : 'light'));
+
+  function makePinIcon(color){
+    return L.divIcon({
+      className: 'custom-pin',
+      html: '<svg width="26" height="34" viewBox="0 0 26 34" xmlns="http://www.w3.org/2000/svg">' +
+            '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.5 13 21 13 21s13-11.5 13-21C26 5.8 20.2 0 13 0z" fill="' + color + '"/>' +
+            '<circle cx="13" cy="13" r="5" fill="#fff"/></svg>',
+      iconSize: [26, 34], iconAnchor: [13, 34], popupAnchor: [0, -30]
+    });
+  }
+  function makeLocationDot(){
+    return L.divIcon({
+      className: 'loc-dot-wrap',
+      html: '<div class="loc-dot"><div class="loc-dot-pulse"></div></div>',
+      iconSize: [14, 14], iconAnchor: [7, 7]
+    });
+  }
+
+  function flyTo(lat, lng, zoom){ map.flyTo([lat, lng], zoom || 15, { duration: 0.6 }); }
+
+  /* ============================================================
+     Tabs
+     ============================================================ */
+  function switchTab(name){
+    els.tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    Object.keys(els.panels).forEach(k => els.panels[k].classList.toggle('active', k === name));
+  }
+  els.tabs.forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+  /* ============================================================
+     Geocoding (Nominatim)
+     ============================================================ */
+  async function geocodeSearch(query){
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=' + encodeURIComponent(query);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Search failed (status ' + res.status + ').');
+    return res.json();
+  }
+
+  async function reverseGeocode(lat, lng){
+    const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat + '&lon=' + lng;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Could not look up that location.');
+    return res.json();
+  }
+
+  /* ============================================================
+     Popup content (built as DOM, not raw HTML, to keep text safe)
+     ============================================================ */
+  function buildPopup(place){
+    // place: {lat, lng, name, address}
+    const card = document.createElement('div');
+    card.className = 'popup-card';
+
+    const title = document.createElement('div');
+    title.className = 'popup-title';
+    title.textContent = place.name || 'Dropped pin';
+    card.appendChild(title);
+
+    if (place.address){
+      const addr = document.createElement('div');
+      addr.className = 'popup-address';
+      addr.textContent = place.address;
+      card.appendChild(addr);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'popup-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.textContent = '★ Save';
+    actions.appendChild(saveBtn);
+
+    const fromBtn = document.createElement('button');
+    fromBtn.textContent = 'Directions from here';
+    actions.appendChild(fromBtn);
+
+    const toBtn = document.createElement('button');
+    toBtn.textContent = 'Directions to here';
+    actions.appendChild(toBtn);
+
+    card.appendChild(actions);
+
+    const formWrap = document.createElement('div');
+    formWrap.style.display = 'none';
+    formWrap.className = 'popup-save-form';
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.value = place.name || shortAddress(place.address) || 'Saved place';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.textContent = 'Save';
+    formWrap.appendChild(nameInput);
+    formWrap.appendChild(confirmBtn);
+    card.appendChild(formWrap);
+
+    saveBtn.addEventListener('click', () => {
+      formWrap.style.display = formWrap.style.display === 'none' ? 'flex' : 'none';
+      nameInput.focus();
+      nameInput.select();
+    });
+    confirmBtn.addEventListener('click', () => {
+      savePlace({ name: nameInput.value.trim() || 'Saved place', lat: place.lat, lng: place.lng, address: place.address || '' });
+      formWrap.style.display = 'none';
+      saveBtn.textContent = '✓ Saved';
+    });
+
+    fromBtn.addEventListener('click', () => {
+      setDirectionsField('from', { label: place.name || shortAddress(place.address), lat: place.lat, lng: place.lng });
+      switchTab('directions');
+    });
+    toBtn.addEventListener('click', () => {
+      setDirectionsField('to', { label: place.name || shortAddress(place.address), lat: place.lat, lng: place.lng });
+      switchTab('directions');
+    });
+
+    return card;
+  }
+
+  function dropPin(place){
+    if (clickMarker) map.removeLayer(clickMarker);
+    clickMarker = L.marker([place.lat, place.lng], { icon: makePinIcon('#2e5fa3') }).addTo(map);
+    clickMarker.bindPopup(buildPopup(place)).openPopup();
+  }
+
+  /* ============================================================
+     Map click -> reverse geocode -> drop pin
+     ============================================================ */
+  async function onMapClick(e){
+    const { lat, lng } = e.latlng;
+    dropPin({ lat, lng, name: 'Dropped pin', address: 'Looking up address…' });
+    try {
+      const data = await reverseGeocode(lat, lng);
+      const address = data.display_name || '';
+      dropPin({ lat, lng, name: shortAddress(address) || 'Dropped pin', address });
+    } catch (err){
+      // keep the pin even if reverse geocoding fails
+    }
+  }
+
+  /* ============================================================
+     Search
+     ============================================================ */
+  els.searchForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = els.searchInput.value.trim();
+    if (!q) return;
+
+    clearError(els.exploreError);
+    hide(els.exploreEmpty);
+    els.searchResults.innerHTML = '';
+    show(els.exploreStatus);
+
+    try {
+      const results = await geocodeSearch(q);
+      renderSearchResults(results);
+      if (results.length){
+        const first = results[0];
+        flyTo(parseFloat(first.lat), parseFloat(first.lon));
+        dropPin({ lat: parseFloat(first.lat), lng: parseFloat(first.lon), name: shortAddress(first.display_name), address: first.display_name });
+      }
+    } catch (err){
+      setError(els.exploreError, err.message || 'Search failed.');
+    } finally {
+      hide(els.exploreStatus);
+    }
+  });
+
+  function renderSearchResults(results){
+    els.searchResults.innerHTML = '';
+    if (!results.length){
+      setError(els.exploreError, 'No results found.');
+      return;
+    }
+    results.forEach(r => {
+      const li = document.createElement('li');
+      li.className = 'result-row';
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = shortAddress(r.display_name);
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = r.display_name;
+      main.appendChild(title);
+      main.appendChild(sub);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      const starBtn = document.createElement('button');
+      starBtn.className = 'save-star';
+      starBtn.title = 'Save this place';
+      starBtn.textContent = '★';
+      starBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        savePlace({ name: shortAddress(r.display_name), lat: parseFloat(r.lat), lng: parseFloat(r.lon), address: r.display_name });
+        starBtn.textContent = '✓';
+      });
+      actions.appendChild(starBtn);
+
+      li.appendChild(main);
+      li.appendChild(actions);
+
+      li.addEventListener('click', () => {
+        const lat = parseFloat(r.lat), lng = parseFloat(r.lon);
+        flyTo(lat, lng);
+        dropPin({ lat, lng, name: shortAddress(r.display_name), address: r.display_name });
+      });
+
+      els.searchResults.appendChild(li);
+    });
+  }
+
+  /* ============================================================
+     Directions
+     ============================================================ */
+  function setDirectionsField(which, place){
+    const input = which === 'from' ? els.fromInput : els.toInput;
+    input.value = place.label || (place.lat.toFixed(5) + ', ' + place.lng.toFixed(5));
+    if (which === 'from') fromOverride = { lat: place.lat, lng: place.lng };
+  }
+
+  els.fromInput.addEventListener('input', () => { fromOverride = null; });
+
+  els.useLocationBtn.addEventListener('click', () => {
+    if (!navigator.geolocation){
+      setError(els.directionsError, 'Geolocation is not available in this browser.');
+      return;
+    }
+    els.fromInput.value = 'Locating…';
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      fromOverride = { lat: latitude, lng: longitude };
+      els.fromInput.value = 'My current location';
+      showLocationMarker(latitude, longitude);
+    }, () => {
+      els.fromInput.value = '';
+      setError(els.directionsError, 'Could not get your location — check location permissions.');
+    }, { enableHighAccuracy: true, timeout: 10000 });
+  });
+
+  function showLocationMarker(lat, lng){
+    if (locationMarker) map.removeLayer(locationMarker);
+    locationMarker = L.marker([lat, lng], { icon: makeLocationDot(), zIndexOffset: 1000 }).addTo(map);
+    flyTo(lat, lng, 14);
+  }
+
+  els.locateBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      showLocationMarker(pos.coords.latitude, pos.coords.longitude);
+    }, () => {}, { enableHighAccuracy: true, timeout: 10000 });
+  });
+
+  async function resolvePlace(text, override){
+    if (override) return override;
+    const results = await geocodeSearch(text);
+    if (!results.length) throw new Error('Could not find "' + text + '".');
+    return { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) };
+  }
+
+  async function fetchRoute(from, to){
+    const url = 'https://router.project-osrm.org/route/v1/driving/' +
+      from.lng + ',' + from.lat + ';' + to.lng + ',' + to.lat +
+      '?overview=full&geometries=geojson&steps=true';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Could not calculate a route (status ' + res.status + ').');
+    const data = await res.json();
+    if (data.code !== 'Ok' || !data.routes || !data.routes.length) throw new Error('No route found between those points.');
+    return data.routes[0];
+  }
+
+  function modifierText(mod){
+    const map = {
+      'uturn': 'around', 'sharp right': 'sharp right', 'right': 'right',
+      'slight right': 'slight right', 'straight': 'straight', 'slight left': 'slight left',
+      'left': 'left', 'sharp left': 'sharp left'
+    };
+    return map[mod] || mod || '';
+  }
+
+  function humanizeStep(step){
+    const m = step.maneuver || {};
+    const type = m.type;
+    const dir = m.modifier ? modifierText(m.modifier) : '';
+    const road = step.name && step.name.trim() ? step.name.trim() : '';
+
+    switch (type){
+      case 'depart': return road ? ('Head out on ' + road) : 'Head out';
+      case 'arrive': return 'Arrive at your destination';
+      case 'turn': return road ? ('Turn ' + dir + ' onto ' + road) : ('Turn ' + dir);
+      case 'new name': return road ? ('Continue onto ' + road) : 'Continue straight';
+      case 'continue': return road ? ('Continue ' + (dir ? dir + ' ' : '') + 'onto ' + road) : ('Continue ' + dir);
+      case 'merge': return road ? ('Merge onto ' + road) : 'Merge';
+      case 'on ramp': return road ? ('Take the ramp onto ' + road) : 'Take the ramp';
+      case 'off ramp': return road ? ('Take the exit onto ' + road) : 'Take the exit';
+      case 'fork': return 'Keep ' + (dir || 'straight') + (road ? (' onto ' + road) : '');
+      case 'end of road': return road ? ('Turn ' + dir + ' onto ' + road) : ('Turn ' + dir);
+      case 'roundabout':
+      case 'rotary': return road ? ('At the roundabout, take the exit onto ' + road) : 'At the roundabout, take the exit';
+      case 'uturn': return 'Make a U-turn';
+      default: return road ? ('Continue onto ' + road) : 'Continue';
+    }
+  }
+
+  function renderRouteSteps(route){
+    els.routeSteps.innerHTML = '';
+    const steps = (route.legs && route.legs[0] && route.legs[0].steps) || [];
+    steps.forEach((step, i) => {
+      const li = document.createElement('li');
+      const num = document.createElement('span');
+      num.className = 'step-num';
+      num.textContent = String(i + 1).padStart(2, '0');
+      const text = document.createElement('span');
+      text.className = 'step-text';
+      text.textContent = humanizeStep(step);
+      const leader = document.createElement('span');
+      leader.className = 'step-leader';
+      const dist = document.createElement('span');
+      dist.className = 'step-dist';
+      dist.textContent = formatDistance(step.distance);
+      li.appendChild(num); li.appendChild(text); li.appendChild(leader); li.appendChild(dist);
+      els.routeSteps.appendChild(li);
+    });
+  }
+
+  function clearRoute(){
+    if (routeLine){ map.removeLayer(routeLine); routeLine = null; }
+    if (routeStartMarker){ map.removeLayer(routeStartMarker); routeStartMarker = null; }
+    if (routeEndMarker){ map.removeLayer(routeEndMarker); routeEndMarker = null; }
+    hide(els.routeSummary);
+    els.routeSteps.innerHTML = '';
+    hide(els.clearRouteBtn);
+  }
+  els.clearRouteBtn.addEventListener('click', clearRoute);
+
+  els.routeBtn.addEventListener('click', async () => {
+    const fromText = els.fromInput.value.trim();
+    const toText = els.toInput.value.trim();
+    clearError(els.directionsError);
+
+    if (!fromText || !toText){
+      setError(els.directionsError, 'Enter both a starting point and a destination.');
+      return;
+    }
+
+    show(els.directionsStatus);
+    clearRoute();
+
+    try {
+      const fromPlace = await resolvePlace(fromText, fromOverride);
+      const toPlace = await resolvePlace(toText, null);
+      const route = await fetchRoute(fromPlace, toPlace);
+
+      const latlngs = route.geometry.coordinates.map(c => [c[1], c[0]]);
+      routeLine = L.polyline(latlngs, { color: '#2e5fa3', weight: 5, opacity: 0.85 }).addTo(map);
+      routeStartMarker = L.marker([fromPlace.lat, fromPlace.lng], { icon: makePinIcon('#2e5fa3') }).addTo(map);
+      routeEndMarker = L.marker([toPlace.lat, toPlace.lng], { icon: makePinIcon('#a94a3b') }).addTo(map);
+      map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+
+      els.routeDistance.textContent = formatDistance(route.distance);
+      els.routeDuration.textContent = formatDuration(route.duration);
+      show(els.routeSummary);
+      renderRouteSteps(route);
+      show(els.clearRouteBtn);
+    } catch (err){
+      setError(els.directionsError, err.message || 'Could not calculate directions.');
+    } finally {
+      hide(els.directionsStatus);
+    }
+  });
+
+  /* ============================================================
+     Saved places (persisted via window.storage)
+     ============================================================ */
+  async function loadSavedPlaces(){
+    try {
+      const res = await window.storage.get('saved-places', false);
+      return res && res.value ? JSON.parse(res.value) : [];
+    } catch (err){
+      return [];
+    }
+  }
+  async function persistSavedPlaces(){
+    try {
+      await window.storage.set('saved-places', JSON.stringify(savedPlaces), false);
+    } catch (err){
+      setError(els.savedError, 'Could not save that — your saved places may not persist.');
+    }
+  }
+
+  function savePlace(place){
+    savedPlaces.push({ id: uid(), name: place.name, lat: place.lat, lng: place.lng, address: place.address || '' });
+    persistSavedPlaces();
+    renderSavedList();
+  }
+  function deletePlace(id){
+    savedPlaces = savedPlaces.filter(p => p.id !== id);
+    persistSavedPlaces();
+    renderSavedList();
+  }
+
+  function renderSavedList(){
+    els.savedCount.textContent = '(' + savedPlaces.length + ')';
+    els.savedList.innerHTML = '';
+    if (!savedPlaces.length){
+      show(els.savedEmpty);
+      return;
+    }
+    hide(els.savedEmpty);
+
+    savedPlaces.forEach(p => {
+      const li = document.createElement('li');
+      li.className = 'saved-row';
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      const title = document.createElement('div');
+      title.className = 'row-title';
+      title.textContent = p.name;
+      const sub = document.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = p.address;
+      main.appendChild(title);
+      main.appendChild(sub);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+
+      const dirBtn = document.createElement('button');
+      dirBtn.textContent = '→';
+      dirBtn.title = 'Directions to here';
+      dirBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setDirectionsField('to', { label: p.name, lat: p.lat, lng: p.lng });
+        switchTab('directions');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'delete-btn';
+      delBtn.textContent = '✕';
+      delBtn.title = 'Remove';
+      delBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        deletePlace(p.id);
+      });
+
+      actions.appendChild(dirBtn);
+      actions.appendChild(delBtn);
+
+      li.appendChild(main);
+      li.appendChild(actions);
+
+      li.addEventListener('click', () => {
+        flyTo(p.lat, p.lng);
+        dropPin({ lat: p.lat, lng: p.lng, name: p.name, address: p.address });
+      });
+
+      els.savedList.appendChild(li);
+    });
+  }
+
+  /* ============================================================
+     Boot
+     ============================================================ */
+  async function boot(){
+    initMap();
+    show(els.savedStatus);
+    savedPlaces = await loadSavedPlaces();
+    hide(els.savedStatus);
+    renderSavedList();
+  }
+  boot();
+
+})();
+</script>
+
+</body>
+</html>
